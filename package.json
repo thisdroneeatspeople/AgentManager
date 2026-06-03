@@ -1,0 +1,21 @@
+{
+  "name": "agent-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Web-based shell/agent manager — manage projects and persistent shells from the browser",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm --workspace server run dev",
+    "dev:web": "npm --workspace web run dev",
+    "build": "npm --workspace web run build",
+    "start": "npm --workspace server run start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
