@@ -263,6 +263,14 @@ class SessionManager {
       .map((s) => ({ id: s.id, title: s.title, clients: s.clients.size, persistent: !!s.tmuxName }));
   }
 
+  rename(id, title) {
+    const s = this.sessions.get(id);
+    if (!s) return false;
+    s.title = title;
+    if (s.tmuxName) store.updateSession(id, { title });
+    return true;
+  }
+
   async kill(id) {
     const s = this.sessions.get(id);
     if (!s) return;
@@ -300,6 +308,16 @@ export async function sessionsPlugin(fastify) {
     if (!project) return reply.code(404).send({ error: 'no such project' });
     const session = sessionManager.create(project);
     return { id: session.id, title: session.title };
+  });
+
+  fastify.patch('/api/sessions/:id', auth, async (request, reply) => {
+    const { title } = request.body ?? {};
+    if (typeof title !== 'string' || !title.trim()) {
+      return reply.code(400).send({ error: 'title required' });
+    }
+    const ok = sessionManager.rename(request.params.id, title.trim());
+    if (!ok) return reply.code(404).send({ error: 'no such session' });
+    return { ok: true };
   });
 
   fastify.delete('/api/sessions/:id', auth, async (request) => {

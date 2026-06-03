@@ -68,6 +68,12 @@ export const store = {
     save();
     return { ...session };
   },
+  updateSession(id, patch) {
+    const rec = data.sessions.find((s) => s.id === id);
+    if (!rec) return;
+    if (typeof patch.title === 'string') rec.title = patch.title;
+    save();
+  },
   removeSession(id) {
     const before = data.sessions.length;
     data.sessions = data.sessions.filter((s) => s.id !== id);

@@ -1,5 +1,5 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { api } from '../lib/api.js';
   import Terminal from './Terminal.svelte';
 
@@ -9,6 +9,9 @@
   let activeId = $state(null);
   let busy = $state(false);
   let pr = $state(null); // open-PR + CI rollup for this project's current branch
+
+  let renamingId = $state(null);
+  let renameValue = $state('');
 
   async function load() {
     sessions = await api.getSessions(project.id);
@@ -49,17 +52,79 @@
     sessions = sessions.filter((s) => s.id !== id);
     if (activeId === id) activeId = sessions[0]?.id ?? null;
   }
+
+  function autofocus(node) {
+    node.focus();
+    node.select();
+  }
+
+  function startRename(s) {
+    activeId = s.id;
+    renamingId = s.id;
+    renameValue = s.title;
+  }
+
+  async function commitRename(id, redirectFocus = false) {
+    if (renamingId !== id) return; // guard against blur firing after Enter already committed
+    const title = renameValue.trim() || 'shell';
+    renamingId = null;
+    if (redirectFocus) {
+      await tick();
+      document.querySelector('.pane:not(.hidden) textarea')?.focus();
+    }
+    const prev = sessions.find((s) => s.id === id)?.title;
+    if (title === prev) return;
+    sessions = sessions.map((s) => (s.id === id ? { ...s, title } : s));
+    api.renameSession(id, title);
+  }
+
+  async function cancelRename() {
+    renamingId = null;
+    await tick();
+    document.querySelector('.pane:not(.hidden) textarea')?.focus();
+  }
+
+  async function onTabContextMenu(e, s) {
+    e.preventDefault();
+    const val = prompt(`Rename "${s.title}":`, s.title);
+    if (val === null) return;
+    const title = val.trim() || 'shell';
+    if (title === s.title) return;
+    sessions = sessions.map((sess) => (sess.id === s.id ? { ...sess, title } : sess));
+    await api.renameSession(s.id, title);
+  }
 </script>
 
 <div class="project">
   <div class="tabs">
     <div class="tab-strip">
       {#each sessions as s (s.id)}
-        <div class="tab" class:active={s.id === activeId}>
-          <button class="tab-label" onclick={() => (activeId = s.id)}>
-            {s.title}
-            {#if s.clients > 1}<span class="badge" title="{s.clients} viewers">{s.clients}</span>{/if}
-          </button>
+        <div
+          class="tab"
+          class:active={s.id === activeId}
+          role="tab"
+          aria-selected={s.id === activeId}
+          oncontextmenu={(e) => onTabContextMenu(e, s)}
+        >
+          {#if renamingId === s.id}
+            <input
+              class="tab-rename"
+              type="text"
+              bind:value={renameValue}
+              use:autofocus
+              style="width: {Math.max(renameValue.length + 3, 16)}ch"
+              onblur={() => commitRename(s.id)}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); commitRename(s.id, true); }
+                if (e.key === 'Escape') cancelRename();
+              }}
+            />
+          {:else}
+            <button class="tab-label" onclick={() => (activeId = s.id)} ondblclick={() => startRename(s)}>
+              {s.title}
+              {#if s.clients > 1}<span class="badge" title="{s.clients} viewers">{s.clients}</span>{/if}
+            </button>
+          {/if}
           <button class="tab-x" title="Close shell" onclick={() => closeShell(s.id)}>✕</button>
         </div>
       {/each}
@@ -108,7 +173,7 @@
         <Terminal sessionId={s.id} />
       </div>
     {:else}
-      <div class="center">No shells yet. Click “New shell”.</div>
+      <div class="center">No shells yet. Click "New shell".</div>
     {/each}
   </div>
 </div>
@@ -150,6 +215,17 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .tab-rename {
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--accent);
+    color: inherit;
+    font: inherit;
+    outline: none;
+    padding: 6px 10px;
+    min-width: 16ch;
+    max-width: 30ch;
   }
   .badge {
     background: var(--accent);

@@ -23,5 +23,6 @@ export const api = {
   getPr: (projectId) => req('GET', `/api/projects/${projectId}/pr`),
   getSessions: (projectId) => req('GET', `/api/projects/${projectId}/sessions`),
   createSession: (projectId) => req('POST', `/api/projects/${projectId}/sessions`),
+  renameSession: (id, title) => req('PATCH', `/api/sessions/${id}`, { title }),
   killSession: (id) => req('DELETE', `/api/sessions/${id}`),
 };
