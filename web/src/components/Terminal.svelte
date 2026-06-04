@@ -34,6 +34,29 @@
 
     resizeObserver = new ResizeObserver(() => fit());
     if (container) resizeObserver.observe(container);
+
+    // Select-to-copy: write selection to clipboard whenever it changes.
+    terminal.onSelectionChange(() => {
+      const sel = terminal.getSelection();
+      if (sel) navigator.clipboard.writeText(sel).catch(() => {});
+    });
+  }
+
+  // On Mac the native context menu handles copy/paste; elsewhere right-click pastes
+  // from clipboard (Windows/Linux terminal convention).
+  const isMac = /Mac/i.test(navigator.platform);
+
+  async function onContextMenu(e) {
+    if (isMac) return;
+    e.preventDefault();
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text && ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'input', data: text }));
+      }
+    } catch {
+      // clipboard read denied or unavailable — do nothing
+    }
   }
 
   function fit() {
@@ -82,7 +105,7 @@
   });
 </script>
 
-<div class="term" bind:this={container}>
+<div class="term" bind:this={container} oncontextmenu={onContextMenu}>
   <!-- style is spread onto xterm-svelte's wrapper div; without an explicit
        height it collapses to xterm's default 24 rows and FitAddon can't grow. -->
   <Xterm bind:terminal {options} {onLoad} {onData} style="width:100%;height:100%" />
