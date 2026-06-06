@@ -28,8 +28,12 @@
     }
   }
 
+  function focusActiveTerminal() {
+    document.querySelector('.pane:not(.hidden) textarea')?.focus();
+  }
+
   onMount(() => {
-    load();
+    load().then(() => tick()).then(focusActiveTerminal);
     loadPr();
     const timer = setInterval(loadPr, 30000); // CI status drifts; refresh periodically
     return () => clearInterval(timer);
@@ -41,9 +45,17 @@
       const s = await api.createSession(project.id);
       await load();
       activeId = s.id;
+      await tick();
+      focusActiveTerminal();
     } finally {
       busy = false;
     }
+  }
+
+  async function switchToTab(id) {
+    activeId = id;
+    await tick();
+    focusActiveTerminal();
   }
 
   async function closeShell(id) {
@@ -120,7 +132,7 @@
               }}
             />
           {:else}
-            <button class="tab-label" onclick={() => (activeId = s.id)} ondblclick={() => startRename(s)}>
+            <button class="tab-label" onclick={() => switchToTab(s.id)} ondblclick={() => startRename(s)}>
               {s.title}
               {#if s.clients > 1}<span class="badge" title="{s.clients} viewers">{s.clients}</span>{/if}
             </button>

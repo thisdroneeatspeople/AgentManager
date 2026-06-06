@@ -42,6 +42,18 @@ function sanitizeName(name) {
   return name.replace(/[^a-zA-Z0-9-]+/g, '-');
 }
 
+// Terminal *query* sequences the host emits to probe the terminal (Device
+// Attributes, cursor-position report, etc.). These are fine live — the querying
+// program consumes the matching response — but when replayed from scrollback to
+// a freshly-attached xterm, that xterm answers a query nobody is waiting for and
+// injects the response (e.g. "\x1b[>0;276;0c") into the shell as stray input,
+// which surfaces as literal "0;276;0c" at the prompt. Strip them from replays.
+const TERMINAL_QUERY_RE = /\x1b\[(?:[>=]?0?c|[56]n)/g;
+
+function stripTerminalQueries(data) {
+  return data.replace(TERMINAL_QUERY_RE, '');
+}
+
 /**
  * A server-owned shell. With tmux available, the durable process is a tmux
  * session and our PTY is merely an attached client: many browsers fan out
@@ -137,9 +149,13 @@ class PtySession {
 
   attach(ws) {
     this.clients.set(ws, { cols: this.cols, rows: this.rows });
-    // Replay buffered output so this client sees the current screen.
+    // Replay buffered output so this client sees the current screen. Strip stale
+    // terminal queries first (see stripTerminalQueries) so the new client doesn't
+    // answer them and pollute the shell's input line. Joining before stripping
+    // also handles queries that were split across PTY data chunks.
     if (this.scrollback.length) {
-      ws.send(JSON.stringify({ type: 'output', data: this.scrollback.join('') }));
+      const data = stripTerminalQueries(this.scrollback.join(''));
+      ws.send(JSON.stringify({ type: 'output', data }));
     }
     if (this.exited) {
       ws.send(JSON.stringify({ type: 'exit', exitCode: 0 }));

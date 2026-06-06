@@ -10,6 +10,7 @@
   let fitAddon;
   let ws;
   let resizeObserver;
+  let rightClickCapture;
 
   const themes = {
     dark: { background: '#15171c', foreground: '#d6d9e0', cursor: '#d6d9e0' },
@@ -40,6 +41,15 @@
       const sel = terminal.getSelection();
       if (sel) navigator.clipboard.writeText(sel).catch(() => {});
     });
+
+    // Intercept right-click in the capture phase so xterm never forwards it to
+    // the PTY. Without this, tmux's mouse handler fires first: its event bytes
+    // land ahead of the pasted text (causing leading-character loss) and tmux
+    // may act on the right-click itself (causing the session-swap symptom).
+    if (!isMac && container) {
+      rightClickCapture = (e) => { if (e.button === 2) e.stopPropagation(); };
+      container.addEventListener('mousedown', rightClickCapture, { capture: true });
+    }
   }
 
   // On Mac the native context menu handles copy/paste; elsewhere right-click pastes
@@ -102,6 +112,9 @@
   onDestroy(() => {
     resizeObserver?.disconnect();
     ws?.close();
+    if (rightClickCapture && container) {
+      container.removeEventListener('mousedown', rightClickCapture, { capture: true });
+    }
   });
 </script>
 
